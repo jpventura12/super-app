@@ -70,7 +70,13 @@ button{font:inherit;cursor:pointer}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .notice{background:var(--surface-2);border-radius:var(--r);padding:12px 14px;font-size:.9rem;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .list{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
-.item{border-top:1px solid var(--line);padding:12px 12px 12px 14px;display:flex;flex-direction:column;gap:8px}
+.item{border-top:1px solid var(--line);padding:12px 12px 12px 14px;display:flex;flex-direction:column;gap:8px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.item.arrastrando{position:relative;z-index:5;background:var(--surface);box-shadow:0 10px 28px rgb(0 0 0 / .25);border-radius:12px;opacity:.95;transition:none;pointer-events:none}
+.item.levantando{background:var(--surface-2)}
+.drop-line{height:0;border-top:3px solid var(--accent);margin:-1px 10px;border-radius:3px}
+.prio-div.vacia{opacity:.7;font-style:italic}
+body.arrastrando-lista{overflow:hidden;touch-action:none}
+.drag-hint{font-size:.8rem;color:var(--muted);padding:0 4px}
 .item:first-child{border-top:0}
 .top{display:flex;align-items:center;gap:8px;min-width:0}
 .top input[type=checkbox]{appearance:none;width:24px;height:24px;flex:none;margin:0;border:2px solid var(--muted);border-radius:6px;display:grid;place-content:center;cursor:pointer;background:var(--surface)}
@@ -329,6 +335,7 @@ body.hoja-abierta{overflow:hidden}
     <button class="btn ghost" id="clearDone" type="button" hidden>Sacar los tildados</button>
     <div class="focusbar" id="focusBar" hidden><span id="focusText"></span><button type="button" id="focusOff">Ver todos los súpers</button></div>
     <div class="lsearch" id="lsearch" hidden><input id="lq" type="search" placeholder="Buscar en tu lista para tacharlo" autocomplete="off" aria-label="Buscar en tu lista"><button type="button" id="lqx" hidden>Borrar</button></div>
+    <p class="drag-hint" id="dragHint">Mantené apretado un producto para moverlo de lugar o de categoría.</p>
     <div class="list" id="list"></div>
   </section>
 
@@ -667,7 +674,7 @@ body.hoja-abierta{overflow:hidden}
     $('lsearch').hidden=L().length<6; $('lqx').hidden=!LQ;
     const nq=norm(LQ);
     // Secciones: primero lo prioritario, después por sector del súper, y al final lo ya tachado.
-    const seccion=i=>{ const it=L()[i]; if(it.d) return {k:'zz',orden:999,nombre:'Ya en el carrito'}; if(it.p) return {k:'prio',orden:-1,nombre:'Comprar antes'}; const g=grupoDe(it.t); return {k:g.id,orden:g.orden,nombre:g.nombre}; };
+    const seccion=i=>{ const it=L()[i]; if(it.d) return {k:'zz',orden:999,nombre:'Ya en el carrito'}; if(it.p) return {k:'prio',orden:-1,nombre:'Comprar antes'}; const g=GRUPOS.find(x=>x.id===it.c)||grupoDe(it.t); return {k:g.id,orden:g.orden,nombre:g.nombre}; };
     const order=L().map((it,i)=>i).filter(i=>!nq||norm(L()[i].t).includes(nq)).sort((a,b)=>(seccion(a).orden-seccion(b).orden)||(a-b));
     let secAnterior=null;
     if(nq&&!order.length){ const e=document.createElement('div'); e.className='nomatch'; e.textContent='No hay nada en tu lista que diga "'+LQ+'".'; list.appendChild(e); }
@@ -675,8 +682,8 @@ body.hoja-abierta{overflow:hidden}
       const it=L()[i], x=info[i];
       const prio=!!it.p&&!it.d;
       const sec=seccion(i);
-      if(sec.k!==secAnterior){ secAnterior=sec.k; const dv=document.createElement('div'); dv.className='prio-div'+(sec.k==='prio'?' es-prio':''); dv.textContent=sec.nombre; list.appendChild(dv); }
-      const row=document.createElement('div'); row.className='item'+(it.d?' done':'')+(prio?' prio':'');
+      if(sec.k!==secAnterior){ secAnterior=sec.k; const dv=document.createElement('div'); dv.className='prio-div'+(sec.k==='prio'?' es-prio':''); dv.dataset.sec=sec.k; dv.dataset.orden=sec.orden; dv.textContent=sec.nombre; list.appendChild(dv); }
+      const row=document.createElement('div'); row.className='item'+(it.d?' done':'')+(prio?' prio':''); row.dataset.i=i; row.dataset.sec=sec.k;
       const top=document.createElement('div'); top.className='top';
       const cb=document.createElement('input'); cb.type='checkbox'; cb.id='it-'+i; cb.checked=it.d; cb.setAttribute('aria-label','Ya lo compré: '+it.t);
       cb.addEventListener('change',()=>{ it.d=cb.checked; const snap=it.d?snapPrices(it.t):null; it.dt=it.d?Date.now():0; it.pr=snap||{};
@@ -953,6 +960,107 @@ body.hoja-abierta{overflow:hidden}
   function pairWrite(fn){ pq=pq.then(fn).catch(e=>{ PERR='No se pudo guardar el cambio. Revisá la conexión y probá de nuevo.'+((e&&e.code)==='invalid_argument'?' Puede que ya no estés en esta lista.':''); render(); setTimeout(()=>{ PERR=''; render(); },6000); }); }
   $('clearDone').addEventListener('click',()=>{ if(!PDB||!PL) return; PL.filter(x=>x.d).forEach(x=>pairWrite(()=>PDB.collection('lista').doc(x.id).delete())); });
   $('focusOff').addEventListener('click',()=>{ FOCUS=null; render(); });
+  // ---- Mover productos: mantener apretado y arrastrar (a otra posición o a otra categoría) ----
+  (function arrastre(){
+    const list=$('list'); let st=null;
+    const ESPERA=380, TOLERANCIA=10;
+    const interactivo=el=>el.closest('button,input,a,select,.qty')||(el.closest('label')&&!el.closest('.name'));
+    let recien=0;   // después de arrastrar, el "click" de soltar no tiene que tildar el producto
+    function inicio(x,y,row){
+      if(st) return;
+      st={row,x0:x,y0:y,activo:false,timer:setTimeout(()=>levantar(),ESPERA)};
+      row.classList.add('levantando');
+    }
+    function cancelar(){ if(!st) return; clearTimeout(st.timer); st.row.classList.remove('levantando'); if(st.activo) terminar(false); st=null; }
+    function levantar(){
+      if(!st) return; st.activo=true; st.row.classList.remove('levantando');
+      try{ navigator.vibrate&&navigator.vibrate(25); }catch(e){}
+      document.body.classList.add('arrastrando-lista');
+      st.agarre=st.y0-st.row.getBoundingClientRect().top;
+      // mientras arrastrás aparecen también las categorías vacías, para poder soltar ahí
+      const hay=new Set([...list.querySelectorAll('.prio-div')].map(h=>h.dataset.sec));
+      const todas=[{id:'prio',orden:-1,nombre:'Comprar antes'}].concat(GRUPOS);
+      for(const g of todas){ if(hay.has(g.id)) continue;
+        const h=document.createElement('div'); h.className='prio-div vacia'+(g.id==='prio'?' es-prio':''); h.dataset.sec=g.id; h.dataset.orden=g.orden; h.dataset.temp='1'; h.textContent=g.nombre;
+        const sig=[...list.querySelectorAll('.prio-div')].find(x=>+x.dataset.orden>g.orden);
+        list.insertBefore(h, sig||null); }
+      st.linea=document.createElement('div'); st.linea.className='drop-line';
+      st.row.classList.add('arrastrando'); st.tr=0;
+      mover(st.x0,st.y0);
+    }
+    function mover(x,y){
+      if(!st||!st.activo) return;
+      // la fila sigue al dedo aunque la lista se acomode (categorías vacías que aparecen, desplazamiento)
+      if(st.agarre==null) st.agarre=st.y0-st.row.getBoundingClientRect().top;
+      const natural=st.row.getBoundingClientRect().top-st.tr;
+      st.tr=y-st.agarre-natural; st.row.style.transform='translateY('+st.tr+'px)';
+      // dónde caería: antes del primer producto (o encabezado) cuyo centro esté debajo del dedo
+      const hijos=[...list.children].filter(c=>c!==st.row&&c!==st.linea&&(c.classList.contains('item')||c.classList.contains('prio-div')));
+      let antes=null;
+      for(const c of hijos){ const r=c.getBoundingClientRect(); if(y<r.top+r.height/2){ antes=c; break; } }
+      // no se puede soltar arriba del primer encabezado
+      if(antes&&antes===hijos[0]&&antes.classList.contains('prio-div')) antes=hijos[1]||null;
+      if(antes) list.insertBefore(st.linea,antes); else list.appendChild(st.linea);
+      // si el dedo está cerca del borde de la pantalla, desplaza
+      const m=70, H=window.innerHeight;
+      if(y<m) window.scrollBy(0,-12); else if(y>H-m) window.scrollBy(0,12);
+    }
+    function terminar(aplicar){
+      document.body.classList.remove('arrastrando-lista');
+      st.row.style.transform=''; st.row.classList.remove('arrastrando');
+      let destino=null, previo=null, siguiente=null;
+      if(aplicar&&st.linea.parentNode){
+        // categoría: el encabezado más cercano por arriba de la línea
+        let n=st.linea.previousElementSibling;
+        while(n&&!n.classList.contains('prio-div')){ if(!previo&&n.classList.contains('item')&&n!==st.row) previo=n; n=n.previousElementSibling; }
+        destino=n&&n.dataset.sec;
+        let m=st.linea.nextElementSibling; while(m&&m===st.row) m=m.nextElementSibling;
+        if(m&&m.classList.contains('item')) siguiente=m;
+      }
+      st.linea.remove(); list.querySelectorAll('[data-temp]').forEach(h=>h.remove());
+      if(destino&&destino!=='zz') soltar(+st.row.dataset.i, destino, previo&&+previo.dataset.i, siguiente&&+siguiente.dataset.i);
+      else render();
+    }
+    function soltar(i,sec,iPrev,iSig){
+      const items=L(), it=items[i]; if(!it) return render();
+      const cambios={};
+      if(sec==='prio'){ if(!it.p) cambios.p=true; }
+      else { if(it.p) cambios.p=false; if((it.c||'')!==sec) cambios.c=sec; }
+      // posición dentro de la categoría: en el medio de los vecinos
+      const oDe=k=>(k==null||!items[k])?null:(PAIR?items[k].o:k);
+      const a=oDe(iPrev), b=oDe(iSig);
+      if(PAIR){
+        let o=it.o;
+        if(a!=null&&b!=null) o=(a+b)/2; else if(a!=null) o=a+1; else if(b!=null) o=b-1;
+        if(o!==it.o) cambios.o=o;
+        Object.assign(it,cambios); PL.sort((x,y)=>x.o-y.o);
+        if(Object.keys(cambios).length) pairWrite(()=>PDB.collection('lista').doc(it.id).update(cambios));
+      } else {
+        Object.assign(it,cambios);
+        const oPrev=iPrev!=null?items[iPrev]:null, oSig=iSig!=null?items[iSig]:null;   // por objeto: los índices cambian al sacar
+        items.splice(i,1);
+        let pos=items.length;
+        if(oSig){ const k=items.indexOf(oSig); if(k>=0) pos=k; }
+        else if(oPrev){ const k=items.indexOf(oPrev); if(k>=0) pos=k+1; }
+        items.splice(pos,0,it); save();
+      }
+      render();
+    }
+    // táctil
+    list.addEventListener('touchstart',e=>{ const row=e.target.closest('.item'); if(!row||interactivo(e.target)||e.touches.length>1) return; const t=e.touches[0]; inicio(t.clientX,t.clientY,row); },{passive:true});
+    list.addEventListener('touchmove',e=>{ if(!st) return; const t=e.touches[0];
+      if(st.activo){ e.preventDefault(); mover(t.clientX,t.clientY); }
+      else if(Math.hypot(t.clientX-st.x0,t.clientY-st.y0)>TOLERANCIA) cancelar(); },{passive:false});
+    list.addEventListener('touchend',()=>{ if(!st) return; if(st.activo){ e_fin(); } else cancelar(); });
+    list.addEventListener('touchcancel',cancelar);
+    // mouse (compu)
+    list.addEventListener('mousedown',e=>{ if(e.button!==0) return; const row=e.target.closest('.item'); if(!row||interactivo(e.target)) return; inicio(e.clientX,e.clientY,row); });
+    window.addEventListener('mousemove',e=>{ if(!st) return; if(st.activo){ e.preventDefault(); mover(e.clientX,e.clientY); } else if(Math.hypot(e.clientX-st.x0,e.clientY-st.y0)>TOLERANCIA) cancelar(); });
+    window.addEventListener('mouseup',()=>{ if(!st) return; if(st.activo) e_fin(); else cancelar(); });
+    list.addEventListener('contextmenu',e=>{ if(st) e.preventDefault(); });
+    function e_fin(){ clearTimeout(st.timer); recien=Date.now(); terminar(true); st=null; }
+    list.addEventListener('click',e=>{ if(Date.now()-recien<600){ e.preventDefault(); e.stopPropagation(); } },true);
+  })();
   function abrirHoja(){ $('hoja').hidden=false; document.body.classList.add('hoja-abierta'); $('hojaCerrar').focus(); }
   function cerrarHoja(){ if($('hoja').hidden) return; $('hoja').hidden=true; document.body.classList.remove('hoja-abierta'); }
   $('convBar').addEventListener('click',abrirHoja);
@@ -995,7 +1103,7 @@ body.hoja-abierta{overflow:hidden}
     render(); renderHist();
     if(!adapter) return;
     UNSUBS.push(adapter.collection('lista').onSnapshot(snap=>{
-      PL=snap.docs.map(d=>{ const x=d.data()||{}; return {id:d.id,t:String(x.t||''),d:!!x.d,p:!!x.p,o:+x.o||0,q:Math.max(1,Math.min(99,+x.q||1)),dt:+x.dt||0,pr:(x.pr&&typeof x.pr==='object')?x.pr:{}}; }).filter(x=>x.t).sort((a,b)=>a.o-b.o);
+      PL=snap.docs.map(d=>{ const x=d.data()||{}; return {id:d.id,t:String(x.t||''),d:!!x.d,p:!!x.p,c:String(x.c||''),o:+x.o||0,q:Math.max(1,Math.min(99,+x.q||1)),dt:+x.dt||0,pr:(x.pr&&typeof x.pr==='object')?x.pr:{}}; }).filter(x=>x.t).sort((a,b)=>a.o-b.o);
       render(); closeBuy();
     },()=>{ PERR='Se cortó la conexión con la lista. Recargá la página.'; render(); }));
     UNSUBS.push(adapter.collection('compras').onSnapshot(snap=>{
