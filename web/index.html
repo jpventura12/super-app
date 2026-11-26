@@ -39,6 +39,14 @@ h2{font-size:.75rem;text-transform:uppercase;letter-spacing:.09em;color:var(--mu
 .chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .chip small{font-weight:500;opacity:.8;font-variant-numeric:tabular-nums}
 form.add{display:flex;flex-wrap:wrap;gap:8px}
+/* Vista compacta: solo la lista, sin precios ni comparación */
+.compact-sw{margin-top:-6px}
+.prio-sw.compact-sw input:checked+.sw{background:var(--accent)}
+body.compacto #meta,body.compacto #peek,body.compacto #focusBar,body.compacto #convBar,body.compacto #hoja,
+body.compacto .plegable,body.compacto .foot,body.compacto .prio-sw .muted-sm{display:none!important}
+body.compacto .item>:not(.top):not(.prio-tag){display:none!important}
+body.compacto .item{padding-top:8px;padding-bottom:8px;gap:2px}
+body.compacto{padding-bottom:24px}
 .prio-sw{flex-basis:100%;display:flex;align-items:center;gap:10px;font-size:.9rem;font-weight:600;cursor:pointer;user-select:none}
 .prio-sw input{position:absolute;opacity:0;width:1px;height:1px}
 .prio-sw .sw{flex:none;width:42px;height:24px;border-radius:999px;background:var(--line);position:relative;transition:background .15s}
@@ -291,6 +299,7 @@ body.hoja-abierta{overflow:hidden}
     <button class="sh-mi" id="newList" type="button">Nueva lista</button>
     <button class="sh-mi sh-danger" id="leave" type="button"></button>
   </div>
+  <label class="prio-sw compact-sw" id="compactSw"><input type="checkbox" role="switch" id="compacto"><span class="sw" aria-hidden="true"></span><span>Vista compacta <span class="muted-sm">(solo lo que hay que comprar, sin precios)</span></span></label>
 
   <div id="noLists" class="sh-card sh-center" hidden>
     <p class="sh-lead">Todavía no tenés listas.</p>

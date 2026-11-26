@@ -235,3 +235,12 @@ $('invCopy').addEventListener('click', () => {
   menu.addEventListener('click', e => { if (e.target.closest('button')) abrir(false); });
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) abrir(false); });
 })();
+
+// Vista compacta: se recuerda en este celular.
+(() => {
+  const sw = $('compacto'), CLAVE = 'super.compacto';
+  let on = false; try { on = localStorage.getItem(CLAVE) === '1'; } catch (e) {}
+  const aplicar = () => { document.body.classList.toggle('compacto', on); sw.checked = on; };
+  sw.addEventListener('change', () => { on = sw.checked; try { localStorage.setItem(CLAVE, on ? '1' : '0'); } catch (e) {} aplicar(); });
+  aplicar();
+})();
