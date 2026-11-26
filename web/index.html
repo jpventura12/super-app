@@ -59,7 +59,9 @@ body.compacto{padding-bottom:24px}
 .prio-tag{align-self:flex-start;font-size:.72rem;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--prio);margin-bottom:-4px}
 .pbtn{border:0;background:transparent;color:var(--muted);padding:4px 2px;border-radius:8px;font-size:1.05rem;line-height:1;cursor:pointer;flex:none}
 .pbtn[aria-pressed="true"]{color:var(--prio)}
-.prio-div{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);padding:10px 14px 2px}
+.prio-div{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);padding:12px 14px 4px;border-top:1px solid var(--line);background:var(--surface-2)}
+.prio-div:first-child{border-top:0}
+.prio-div.es-prio{color:var(--prio)}
 form.add input{flex:1;min-width:0;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
 button{font:inherit;cursor:pointer}
 .btn{border:0;background:var(--accent);color:var(--accent-ink);font-weight:700;padding:12px 16px;border-radius:10px;white-space:nowrap}
@@ -625,6 +627,29 @@ body.hoja-abierta{overflow:hidden}
     });
   }
 
+  // ---- grupos por sector del súper (en el orden en que se recorre; lo frío al final por la cadena de frío) ----
+  const GRUPOS=[
+    ['verdu','Frutas y verduras','fruta|verdura|banana|manzana|naranja|mandarina|limon|pera|durazno|frutilla|uva|kiwi|palta|anana|melon|sandia|ciruela|papa|batata|cebolla|ajo|tomate|lechuga|zanahoria|zapallo|zapallito|calabaza|zucchini|morron|pimiento|berenjena|brocoli|coliflor|espinaca|acelga|rucula|repollo|choclo|pepino|apio|puerro|remolacha|champi|hongo|perejil|albahaca|verdeo|jengibre|cebollita'],
+    ['almacen','Almacén','yerba|arroz|fideo|spaghetti|tallarin|mostachol|tirabuzon|polenta|harina|azucar|edulcorante|sal|aceite|vinagre|cafe|te|mate cocido|cacao|nesquik|galletita|galleta|oblea|alfajor|cereal|avena|granola|lenteja|garbanzo|poroto|arveja en lata|atun|caballa|sardina|pure de tomate|tomate en lata|tomate triturado|salsa de tomate|salsa lista|tuco|ketchup|mayonesa|mostaza|aderezo|caldo|sopa|condimento|oregano|pimienta|comino|pimenton|mermelada|dulce de membrillo|dulce de batata|miel|chocolate|turron|caramelo|chicle|maicena|levadura|polvo de hornear|bizcochuelo|budin|premezcla|gelatina|flan|aceituna|conserva|snack|papas fritas|palitos|mani|pochoclo|huevo|leche en polvo|pure instantaneo'],
+    ['pan','Panadería','pan|lactal|pan rallado|rebozador|tostada|grisin|medialuna|factura|baguette|pebete|prepizza|pizzeta|bizcocho|chipa'],
+    ['bebidas','Bebidas','agua|soda|gaseosa|coca|sprite|fanta|pepsi|seven up|jugo|cerveza|vino|fernet|aperitivo|whisky|vodka|gin|sidra|champagne|espumante|energizante|isotonica|gatorade|powerade|amargo'],
+    ['limpieza','Limpieza','detergente|lavandina|limpiador|desengrasante|cif|mr musculo|procenex|jabon en polvo|jabon liquido|jabon para ropa|suavizante|esponja|trapo|rejilla|escoba|secador|bolsa de residuo|bolsas de residuo|bolsa de basura|bolsas de basura|papel de cocina|rollo de cocina|servilleta|insecticida|raid|fuyi|desodorante de ambiente|lustramuebles|quitamanchas|virulana|film|papel aluminio|papel manteca|guantes|fosforo|encendedor|pila|lampara'],
+    ['perfu','Perfumería e higiene','papel higienico|shampoo|champu|acondicionador|jabon|pasta dental|dentifrico|cepillo de dientes|hilo dental|enjuague bucal|desodorante|antitranspirante|crema de enjuague|crema para manos|protector solar|algodon|hisopo|toallita|toalla femenina|tampon|panal|afeitar|maquinita|alcohol en gel|curita|aposito|panuelito|pañuelito'],
+    ['mascotas','Mascotas','alimento para perro|alimento para gato|balanceado|piedras sanitarias|arena para gato|dog chow|cat chow|pedigree|whiskas|eukanuba|royal canin'],
+    ['otros','Otros',''],
+    ['carnes','Carnes, pollo y pescado','carne|carne picada|bife|nalga|peceto|cuadril|vacio|asado|matambre|colita|roast beef|osobuco|lomo|milanesa|pollo|pechuga|suprema|pata muslo|alita|cerdo|bondiola|carre|costilla|chorizo|morcilla|salchicha|parrillada|pescado|merluza|salmon|filet|abadejo|langostino|cordero|panceta'],
+    ['frio','Lácteos y frescos','leche|yogur|yogurt|manteca|queso|crema|dulce de leche|ricota|casancrem|queso crema|queso rallado|mozzarella|muzzarella|muzza|fiambre|jamon|salame|mortadela|paleta|feteado|tapa de empanada|tapas de empanada|tapa de pascualina|tapas de tarta|masa de tarta|raviol|sorrentino|noqui|ñoqui|fideos frescos|pasta fresca|postrecito|margarina|tofu|salchichon'],
+    ['freezer','Congelados','helado|congelado|congelada|congelados|congeladas|hamburguesa|medallon|patitas|bocadito|nugget|hielo|freezer'],
+  ].map(([id,nombre,claves],orden)=>({id,nombre,orden,claves:claves?claves.split('|').map(k=>norm(k)).filter(Boolean):[]}));
+  const G_OTROS=GRUPOS.find(g=>g.id==='otros');
+  // Gana la palabra clave más larga que aparezca al comienzo de una palabra ("pure de tomate" le gana a "tomate").
+  const _gcache=new Map();
+  function grupoDe(t){
+    const n=' '+norm(t)+' '; if(_gcache.has(n)) return _gcache.get(n);
+    let mejor=null, largo=0;
+    for(const g of GRUPOS) for(const k of g.claves) if(k.length>largo&&(k.length>3?n.includes(' '+k):(n.includes(' '+k+' ')||n.includes(' '+k+'s ')||n.includes(' '+k+'es ')))){ mejor=g; largo=k.length; }   // las cortas (te, sal, pan, uva) van enteras o en plural
+    const r=mejor||G_OTROS; _gcache.set(n,r); return r;
+  }
   function render(){
     const list=$('list'); list.innerHTML=''; list.classList.toggle('isempty',!L().length);
     $('sampleNote').hidden=PAIR||!S.sample||!!OWN;
@@ -641,15 +666,17 @@ body.hoja-abierta{overflow:hidden}
     if(!L().length){ const e=document.createElement('div'); e.className='empty'; e.textContent='Tu lista está vacía. Agregá lo que tenés que comprar y te muestro dónde está más barato.'; list.appendChild(e); return; }
     $('lsearch').hidden=L().length<6; $('lqx').hidden=!LQ;
     const nq=norm(LQ);
-    const order=L().map((it,i)=>i).filter(i=>!nq||norm(L()[i].t).includes(nq)).sort((a,b)=>(L()[a].d-L()[b].d)||(!!L()[b].p-!!L()[a].p)||(a-b));
-    const hayPrio=order.some(i=>L()[i].p&&!L()[i].d); let yaSeparo=false;
+    // Secciones: primero lo prioritario, después por sector del súper, y al final lo ya tachado.
+    const seccion=i=>{ const it=L()[i]; if(it.d) return {k:'zz',orden:999,nombre:'Ya en el carrito'}; if(it.p) return {k:'prio',orden:-1,nombre:'Comprar antes'}; const g=grupoDe(it.t); return {k:g.id,orden:g.orden,nombre:g.nombre}; };
+    const order=L().map((it,i)=>i).filter(i=>!nq||norm(L()[i].t).includes(nq)).sort((a,b)=>(seccion(a).orden-seccion(b).orden)||(a-b));
+    let secAnterior=null;
     if(nq&&!order.length){ const e=document.createElement('div'); e.className='nomatch'; e.textContent='No hay nada en tu lista que diga "'+LQ+'".'; list.appendChild(e); }
     for(const i of order){
       const it=L()[i], x=info[i];
       const prio=!!it.p&&!it.d;
-      if(hayPrio&&!prio&&!yaSeparo){ yaSeparo=true; const dv=document.createElement('div'); dv.className='prio-div'; dv.textContent='El resto'; list.appendChild(dv); }
+      const sec=seccion(i);
+      if(sec.k!==secAnterior){ secAnterior=sec.k; const dv=document.createElement('div'); dv.className='prio-div'+(sec.k==='prio'?' es-prio':''); dv.textContent=sec.nombre; list.appendChild(dv); }
       const row=document.createElement('div'); row.className='item'+(it.d?' done':'')+(prio?' prio':'');
-      if(prio){ const tg=document.createElement('span'); tg.className='prio-tag'; tg.textContent='Comprar antes'; row.appendChild(tg); }
       const top=document.createElement('div'); top.className='top';
       const cb=document.createElement('input'); cb.type='checkbox'; cb.id='it-'+i; cb.checked=it.d; cb.setAttribute('aria-label','Ya lo compré: '+it.t);
       cb.addEventListener('change',()=>{ it.d=cb.checked; const snap=it.d?snapPrices(it.t):null; it.dt=it.d?Date.now():0; it.pr=snap||{};
