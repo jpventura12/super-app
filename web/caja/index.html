@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="es-AR"><head><meta charset="utf-8">
+<title>Caja común</title>
+<meta name="description" content="Anoten los gastos entre todos y vean cuánta plata queda.">
+<meta property="og:title" content="Caja común">
+<meta property="og:description" content="Anoten los gastos entre todos y vean cuánta plata queda.">
+<meta name="theme-color" content="#b8f5d0">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c0f0d);--ink:light-dark(#0b0d0c,#f1f6f3);--soft:light-dark(#59615d,#a3aea8);--line:light-dark(#d9dedb,#2c332f);--mint:light-dark(#b8f5d0,#12402a);--on:light-dark(#0b0d0c,#c9fadc);--bad:light-dark(#b3201a,#ff9d95)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h2{font-size:24px}p{margin:0}
+.w{max-width:1000px;margin:auto;padding:28px max(16px,4vw)}
+input{font:inherit;width:100%;height:48px;padding:0 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+button{font:600 16px Inter,system-ui,sans-serif;min-height:48px;padding:0 18px;border:1.5px solid var(--ink);border-radius:8px;background:var(--ink);color:var(--bg);cursor:pointer}
+button.alt{background:none;color:var(--ink)}
+:focus-visible{outline:3px solid light-dark(#0a8f4d,#6be3a0);outline-offset:2px}
+label{display:block;font-size:14px;font-weight:600}label input{margin-top:4px;font-weight:400}
+.err{color:var(--bad);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--mint);color:var(--on)}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:28px;min-height:48px}
+header h1{font-size:20px;flex:1;overflow-wrap:anywhere}
+#cual{font:600 16px Inter,sans-serif;height:48px;border:1.5px solid var(--on);border-radius:8px;background:none;color:inherit;max-width:50%}
+#panel{display:grid;gap:16px;max-width:460px;padding-bottom:20px}.tit{font:700 clamp(32px,9vw,48px)/1.05 "Space Grotesk",Inter,sans-serif}
+#pie{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;color:var(--soft);font-size:14px}
+.big{font-size:clamp(40px,12vw,92px);margin:4px 0 22px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.bar{height:14px;border-radius:7px;background:color-mix(in srgb,var(--on) 18%,transparent);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--on);transition:width .3s}
+.two{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 20px;margin-top:10px}
+#aviso{margin-top:14px;font-weight:600}
+</style>
+<header><div class="w">
+<div class="top"><h1 id="nom">Caja común</h1><select id="cual" aria-label="Elegir caja" hidden></select><button type="button" id="inv" hidden>Invitar</button></div>
+<div id="panel"><p class="tit" id="ptit">Un momento…</p><p id="ptxt"></p>
+<label id="pl" hidden>Nombre de la caja<input id="pnom" maxlength="60" value="Caja común"></label>
+<button type="button" id="pb" hidden></button><p class="err" id="perr" role="alert" hidden></p></div>
+<div id="saldo" hidden>
+<p id="rot">Queda</p>
+<p class="big" id="queda">…</p>
+<div class="bar"><i id="barra"></i></div>
+<div class="two"><span id="gastado"></span><span id="total"></span></div>
+<p id="aviso" role="status">Cargando los movimientos…</p>
+</div></div></header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:40px}
+@media(max-width:720px){main{grid-template-columns:minmax(0,1fr)}}
+form{display:grid;gap:14px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--ink);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:none;color:var(--ink);outline-offset:-4px}
+.seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#monto{height:64px;font:700 28px "Space Grotesk",Inter,sans-serif}
+</style>
+<main class="w" id="app" hidden>
+<div>
+<form id="f" novalidate autocomplete="off">
+<div class="seg" role="group" aria-label="Qué anotás"><button type="button" id="tg" aria-pressed="true">Anotar gasto</button><button type="button" id="ti" aria-pressed="false">Agregar plata</button></div>
+<label>Monto en pesos<input id="monto" inputmode="decimal" placeholder="12.500"></label>
+<label><span id="ld">¿En qué se gastó?</span><input id="desc" maxlength="80" placeholder="Supermercado"></label>
+<label>Tu nombre<input id="quien" maxlength="30" list="nombres"></label><datalist id="nombres"></datalist>
+<p class="err" id="ferr" role="alert" hidden></p>
+<button id="ok">Guardar gasto</button>
+</form>
+<section id="pp" hidden><style>
+#pp{margin-top:36px}#pp h2{margin-bottom:12px}
+.p{margin-bottom:12px}.p div:first-child{display:flex;justify-content:space-between;gap:12px}
+.p .b{height:10px;border-radius:5px;background:light-dark(#0a8f4d,#6be3a0);margin-top:4px;min-width:4px}
+</style><h2>Gastos por persona</h2><div id="pers"></div></section>
+</div>
+<section>
+<style>
+#lista h3{font-size:14px;color:var(--soft);margin:22px 0 0;font-weight:600}
+#busca{margin-top:14px}
+.m{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;color:var(--ink);text-align:left;font-weight:400}
+.m span:first-child{flex:1;overflow-wrap:anywhere}.m small{display:block;color:var(--soft);font-size:14px}
+.m b{font-variant-numeric:tabular-nums;white-space:nowrap}.m .in{background:var(--mint);color:var(--on);padding:2px 8px;border-radius:6px}
+#vacio{margin-top:14px;color:var(--soft)}
+</style>
+<h2>Movimientos</h2>
+<input id="busca" type="search" placeholder="Buscar por detalle o persona" aria-label="Buscar movimientos" hidden>
+<p id="vacio" hidden></p>
+<div id="lista"></div>
+</section>
+</main>
+<footer class="w" id="pie" hidden><span id="cuenta"></span><button type="button" class="alt" id="salir">Cerrar sesión</button></footer>
+
+<style>
+dialog{width:min(420px,calc(100% - 32px));border:0;border-radius:14px;padding:22px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#000a}dialog h2{margin-bottom:4px}
+.acc{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#toast{position:fixed;left:16px;right:16px;bottom:16px;max-width:440px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;min-height:52px}
+#toast button{min-height:44px;border:0;background:none;color:inherit;text-decoration:underline}
+</style>
+<dialog id="dlg" aria-labelledby="dt"><form id="ef" novalidate autocomplete="off">
+<h2 id="dt">Editar movimiento</h2>
+<label>Monto en pesos<input id="emonto" inputmode="decimal"></label>
+<label>Detalle<input id="edesc" maxlength="80"></label>
+<label>Quién<input id="equien" maxlength="30" list="nombres"></label>
+<label>Fecha<input id="edia" type="date"></label>
+<p class="err" id="eerr" role="alert" hidden></p>
+<button>Guardar cambios</button>
+<div class="acc"><button type="button" class="alt" id="borrar">Borrar</button><button type="button" class="alt" id="cerrar">Cancelar</button></div>
+</form></dialog>
+<dialog id="di" aria-labelledby="dit"><div style="display:grid;gap:14px">
+<h2 id="dit">Invitar a la caja</h2><p>Mandá este link. Quien lo abre entra con su cuenta de Google y ya puede anotar. Vence en 7 días.</p>
+<input id="ilink" readonly aria-label="Link de invitación">
+<button type="button" id="iwa">Mandar por WhatsApp</button>
+<div class="acc"><button type="button" class="alt" id="icop">Copiar link</button><button type="button" class="alt" id="icer">Cerrar</button></div>
+</div></dialog>
+<div id="toast" role="status" hidden><span></span><button type="button">Deshacer</button></div>
+
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+import {getAuth,GoogleAuthProvider,onAuthStateChanged,signInWithPopup,signInWithRedirect,getRedirectResult,signOut} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,query,where,onSnapshot,addDoc,setDoc,getDoc,updateDoc,deleteDoc,arrayUnion,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import {firebaseConfig} from '../config.js';
+// Cada caja es un documento de `listas` con tipo:'caja' y sus movimientos van en `items`:
+// así valen las mismas reglas de miembros e invitaciones que en la app del súper.
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const nf=new Intl.NumberFormat('es-AR',{maximumFractionDigits:2}),nf2=new Intl.NumberFormat('es-AR',{minimumFractionDigits:2});
+const num=c=>c%100?nf2.format(c/100):nf.format(c/100), pesos=c=>(c<0?'-':'')+'$ '+num(Math.abs(c));
+// "12.500", "12.500,50", "12500.50" -> centavos; null si no se entiende
+const leer=t=>{t=t.replace(/[\s$]/g,'');
+  if(/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(t)||/^\d+(,\d{1,2})?$/.test(t))t=t.replace(/\./g,'').replace(',','.');
+  else if(!/^\d+\.\d{1,2}$/.test(t))return null;
+  const c=Math.round(Number(t)*100);return c>0&&c<1e14?c:null};
+const dia=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const nomDia=s=>{const h=new Date(),a=new Date();a.setDate(a.getDate()-1);
+  if(s===dia(h))return'Hoy';if(s===dia(a))return'Ayer';
+  const d=new Date(s+'T12:00');return isNaN(d)?'Sin fecha':d.toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',...(d.getFullYear()!==h.getFullYear()&&{year:'numeric'})})};
+let col=null,movs=[],tipo='gasto',edit=null,reloj,listo=false;
+
+const pintar=()=>{
+  const suma=t=>movs.filter(m=>m.tipo===t).reduce((a,m)=>a+m.cent,0);
+  const tot=suma('ingreso'),gas=suma('gasto'),q=tot-gas;
+  $('rot').textContent=q<0?'Se pasaron por':'Queda';
+  $('queda').textContent=pesos(Math.abs(q));
+  $('barra').style.width=(tot?Math.min(100,gas/tot*100):gas?100:0)+'%';
+  $('gastado').textContent='Gastado '+pesos(gas);$('total').textContent='Total '+pesos(tot);
+  const por={};for(const m of movs)if(m.tipo==='gasto'){const k=m.quien.toLowerCase();(por[k]??={n:m.quien,c:0}).c+=m.cent}
+  const ps=Object.values(por).sort((a,b)=>b.c-a.c);
+  $('pp').hidden=!ps.length;
+  $('pers').innerHTML=ps.map(p=>`<div class="p"><div><span>${esc(p.n)}</span><b>${pesos(p.c)}</b></div><div class="b" style="width:${p.c/ps[0].c*100}%"></div></div>`).join('');
+  $('nombres').innerHTML=[...new Map(movs.map(m=>[m.quien.toLowerCase(),m.quien])).values()].map(n=>`<option value="${esc(n)}">`).join('');
+  $('busca').hidden=movs.length<6;
+  const b=$('busca').hidden?'':$('busca').value.trim().toLowerCase();
+  const v=movs.filter(m=>(m.desc+' '+m.quien).toLowerCase().includes(b)).sort((x,y)=>y.dia.localeCompare(x.dia)||y.at-x.at);
+  $('vacio').hidden=!!v.length||!listo;
+  $('vacio').textContent=movs.length?'No hay movimientos con esa búsqueda.':'Todavía no hay nada anotado. Empiecen con “Agregar plata” para cargar el total que tienen.';
+  let u='';
+  $('lista').innerHTML=v.map(m=>{const h=m.dia!==u?`<h3>${esc(nomDia(m.dia))}</h3>`:'';u=m.dia;
+    return h+`<button type="button" class="m" data-id="${esc(m.id)}"><span>${esc(m.desc)}<small>${esc(m.quien)}</small></span><b class="${m.tipo==='ingreso'?'in':''}">${m.tipo==='ingreso'?'+':'-'} ${pesos(m.cent)}</b></button>`}).join('');
+};
+const aviso=t=>{$('aviso').textContent=t;$('aviso').hidden=!t};
+const err=(id,t)=>{$(id).textContent=t;$(id).hidden=!t};
+const toast=(t,fn)=>{clearTimeout(reloj);const e=$('toast');e.firstChild.textContent=t;e.lastChild.hidden=!fn;e.lastChild.onclick=()=>{e.hidden=true;fn?.()};e.hidden=false;reloj=setTimeout(()=>e.hidden=true,7000)};
+const porque=e=>e?.code==='permission-denied'?'No se guardó: ya no sos parte de esta caja.':'No se guardó. Fijate la conexión y probá de nuevo.';
+const cuerpo=({id,...m})=>m;
+
+const setTipo=t=>{tipo=t;$('tg').setAttribute('aria-pressed',t==='gasto');$('ti').setAttribute('aria-pressed',t!=='gasto');
+  $('ld').textContent=t==='gasto'?'¿En qué se gastó?':'¿De dónde sale?';$('desc').placeholder=t==='gasto'?'Supermercado':'Plata inicial';$('ok').textContent=t==='gasto'?'Guardar gasto':'Sumar a la caja'};
+$('tg').onclick=()=>setTipo('gasto');$('ti').onclick=()=>setTipo('ingreso');
+try{$('quien').value=localStorage.getItem('caja-quien')||''}catch{}
+
+$('f').onsubmit=async e=>{e.preventDefault();
+  const crudo=$('monto').value,cent=leer(crudo),d=$('desc').value.trim(),quien=$('quien').value.trim(),t=tipo;
+  const mal=!cent?['monto','Poné un monto válido, por ejemplo 12.500 o 12.500,50.']:!d&&t==='gasto'?['desc','Contá en qué se gastó.']:!quien?['quien','Poné tu nombre así saben quién lo anotó.']:!col?['monto','Todavía no hay conexión con la caja. Esperá un momento y probá de nuevo.']:null;
+  err('ferr',mal?mal[1]:'');if(mal){$(mal[0]).focus();return}
+  try{localStorage.setItem('caja-quien',quien)}catch{}
+  $('monto').value='';$('desc').value='';document.activeElement?.blur();
+  try{await col.doc().set({tipo:t,cent,desc:d||'Plata agregada',quien,dia:dia(),at:Date.now()});toast(t==='gasto'?'Gasto anotado':'Plata sumada')}
+  catch(x){if(!$('monto').value&&!$('desc').value){setTipo(t);$('monto').value=crudo;$('desc').value=d}err('ferr',porque(x))}
+};
+$('lista').onclick=e=>{const b=e.target.closest('.m'),m=b&&movs.find(x=>x.id===b.dataset.id);if(!m)return;
+  edit=m;$('dt').textContent=m.tipo==='gasto'?'Editar gasto':'Editar plata agregada';$('emonto').value=num(m.cent);$('edesc').value=m.desc;$('equien').value=m.quien;$('edia').value=m.dia;err('eerr','');$('dlg').showModal()};
+$('cerrar').onclick=()=>$('dlg').close();
+$('ef').onsubmit=async e=>{e.preventDefault();
+  const cent=leer($('emonto').value),desc=$('edesc').value.trim(),quien=$('equien').value.trim(),d=$('edia').value;
+  if(!cent||!desc||!quien||!d)return err('eerr',!cent?'Poné un monto válido, por ejemplo 12.500.':'Completá detalle, nombre y fecha.');
+  $('dlg').close();toast('Cambios guardados');col.doc(edit.id).update({cent,desc,quien,dia:d}).catch(x=>toast(porque(x)))};
+$('borrar').onclick=async()=>{const m=edit;
+  const c=col;$('dlg').close();toast('Se borró “'+m.desc+'”',()=>c.doc(m.id).set(cuerpo(m)).catch(x=>toast(porque(x))));c.doc(m.id).delete().catch(x=>toast(porque(x)))};
+$('busca').oninput=pintar;
+
+const app=initializeApp(firebaseConfig),auth=getAuth(app);
+const db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+let user=null,cajas=[],caja=null,offCajas,offMovs,lento;
+let codigo=new URLSearchParams(location.search).get('c');
+const guarda={get:()=>{try{return localStorage.getItem('caja-id')}catch{return null}},set:v=>{try{localStorage.setItem('caja-id',v)}catch{}}};
+const miNombre=()=>(user.displayName||user.email||'Alguien').split(/[ @]/)[0];
+
+// Pantalla de entrada: título, texto y a lo sumo un botón
+const panel=(tit,txt='',boton='',fn=null,conNombre=false)=>{
+  $('panel').hidden=false;$('saldo').hidden=$('app').hidden=$('inv').hidden=$('cual').hidden=true;
+  $('ptit').textContent=tit;$('ptxt').textContent=txt;$('pb').hidden=!boton;$('pb').textContent=boton;$('pl').hidden=!conNombre;err('perr','');
+  $('pb').onclick=async()=>{$('pb').disabled=true;err('perr','');try{await fn()}catch(e){console.error(e);err('perr','No se pudo ('+(e.code||'error')+'). Probá de nuevo.')}finally{$('pb').disabled=false}}};
+
+const entrar=async()=>{const p=new GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
+  try{await signInWithPopup(auth,p)}catch(e){
+    if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment'].includes(e.code))return signInWithRedirect(auth,p);
+    if(!['auth/popup-closed-by-user','auth/cancelled-popup-request'].includes(e.code))throw e}};
+getRedirectResult(auth).catch(e=>err('perr','No se pudo entrar ('+e.code+').'));
+$('salir').onclick=()=>signOut(auth);
+
+const abrir=c=>{
+  const nueva=caja?.id!==c.id;caja=c;guarda.set(c.id);
+  $('panel').hidden=true;$('saldo').hidden=$('app').hidden=false;
+  $('nom').textContent=c.nombre;document.title=c.nombre;$('inv').hidden=c.owner!==user.uid;
+  $('cual').hidden=cajas.length<2;$('nom').hidden=cajas.length>1;
+  $('cual').innerHTML=cajas.map(x=>`<option value="${esc(x.id)}">${esc(x.nombre)}</option>`).join('');$('cual').value=c.id;
+  if(!nueva)return;
+  offMovs?.();movs=[];listo=false;$('queda').textContent='…';$('lista').textContent='';$('pp').hidden=$('vacio').hidden=true;
+  aviso('Cargando los movimientos…');clearTimeout(lento);
+  lento=setTimeout(()=>aviso('Sin conexión por ahora. Lo que anotes se guarda y se manda cuando vuelva.'),10000);
+  col=null;const items=collection(db,'listas',c.id,'items');
+  col={doc:id=>{const r=id?doc(items,id):doc(items);return{set:d=>setDoc(r,d),update:d=>updateDoc(r,d),delete:()=>deleteDoc(r)}}};
+  offMovs=onSnapshot(items,{includeMetadataChanges:true},s=>{
+    movs=s.docs.map(x=>{const d=x.data()||{};return{id:x.id,tipo:d.tipo==='ingreso'?'ingreso':'gasto',cent:Number.isFinite(d.cent)?Math.round(d.cent):0,desc:String(d.desc??''),quien:String(d.quien??''),dia:String(d.dia??''),at:Number(d.at)||0}});
+    if(!s.metadata.fromCache){listo=true;clearTimeout(lento);aviso('')}
+    if(listo||movs.length)pintar();
+  },e=>{clearTimeout(lento);console.error(e);aviso('No se pudo abrir la caja. Cerrala y volvé a entrar.')});
+};
+$('cual').onchange=()=>abrir(cajas.find(c=>c.id===$('cual').value));
+
+const crear=async()=>{const nombre=$('pnom').value.trim()||'Caja común';
+  const r=await addDoc(collection(db,'listas'),{nombre,owner:user.uid,miembros:[user.uid],nombres:{[user.uid]:miNombre()},tipo:'caja',creada:serverTimestamp()});guarda.set(r.id)};
+
+const misCajas=()=>{panel('Un momento…');
+  offCajas=onSnapshot(query(collection(db,'listas'),where('miembros','array-contains',user.uid)),{includeMetadataChanges:true},s=>{
+    // Una caja recién creada se abre cuando el servidor la confirmó; antes, las reglas no dejarían leerla.
+    cajas=s.docs.filter(d=>d.data().tipo==='caja'&&!d.metadata.hasPendingWrites).map(d=>({id:d.id,...d.data()}));
+    if(cajas.length)return abrir(cajas.find(c=>c.id===(caja?.id||guarda.get()))||cajas[0]);
+    if(s.metadata.fromCache||s.metadata.hasPendingWrites)return;
+    offMovs?.();caja=null;panel('Armá la caja','Ponele un nombre. Después cargás la plata y mandás el link para que se sumen.','Crear caja',crear,true);
+  },e=>{console.error(e);panel('No se pudo entrar','Fijate la conexión y volvé a abrir la página.')})};
+
+const sumarse=async()=>{panel('Buscando la invitación…');
+  const sinCodigo=()=>{codigo=null;history.replaceState(null,'',location.pathname)};
+  let i=null;try{const s=await getDoc(doc(db,'invitaciones',codigo));i=s.exists()?s.data():null}
+  catch(e){return panel('No se pudo abrir la invitación','Fijate la conexión y probá de nuevo.','Probar de nuevo',sumarse)}
+  if(i)try{const l=await getDoc(doc(db,'listas',i.lista));if(l.exists()){guarda.set(i.lista);sinCodigo();return misCajas()}}catch{} // ya es miembro
+  if(!i||i.vence.toMillis()<Date.now())return panel('La invitación venció','Pedí un link nuevo a quien te invitó.','Ir a mis cajas',()=>{sinCodigo();misCajas()});
+  panel('Sumate a “'+(i.nombreLista||'la caja')+'”','Vas a ver todos los gastos y vas a poder anotar los tuyos.','Sumarme',async()=>{
+    await updateDoc(doc(db,'listas',i.lista),{miembros:arrayUnion(user.uid),['nombres.'+user.uid]:miNombre(),inv:codigo});
+    guarda.set(i.lista);sinCodigo();misCajas()})};
+
+$('inv').onclick=async()=>{$('inv').disabled=true;
+  try{const cod=[...crypto.getRandomValues(new Uint8Array(12))].map(b=>b.toString(16).padStart(2,'0')).join('');
+    await setDoc(doc(db,'invitaciones',cod),{lista:caja.id,nombreLista:caja.nombre,creadaPor:user.uid,vence:Timestamp.fromMillis(Date.now()+7*864e5)});
+    $('ilink').value=location.origin+location.pathname+'?c='+cod;$('di').showModal()}
+  catch(e){console.error(e);toast('No se pudo crear la invitación. Probá de nuevo.')}finally{$('inv').disabled=false}};
+$('iwa').onclick=()=>window.open('https://wa.me/?text='+encodeURIComponent('Sumate a “'+caja.nombre+'” para anotar los gastos: '+$('ilink').value),'_blank','noopener');
+$('icop').onclick=async()=>{try{await navigator.clipboard.writeText($('ilink').value);$('icop').textContent='Copiado'}catch{$('ilink').select()}setTimeout(()=>$('icop').textContent='Copiar link',2000)};
+$('icer').onclick=()=>$('di').close();
+
+onAuthStateChanged(auth,u=>{user=u;offCajas?.();offMovs?.();offCajas=offMovs=null;caja=null;col=null;movs=[];cajas=[];
+  $('nom').hidden=false;$('nom').textContent='Caja común';$('pie').hidden=!u;
+  if(!u)return panel(codigo?'Te invitaron a una caja':'La plata de todos, a la vista',codigo?'Entrá con tu cuenta de Google para ver y anotar los gastos.':'Anoten los gastos entre todos y vean cuánto queda. Entrá con tu cuenta de Google.','Entrar con Google',entrar);
+  $('cuenta').textContent='Entraste como '+(u.email||u.displayName||'');if(!$('quien').value)$('quien').value=miNombre();
+  codigo?sumarse():misCajas()});
+}
+</script>
+</body></html>

@@ -42,3 +42,9 @@ Cada cambio en `web/` se publica solo: el workflow reusa los precios ya publicad
 
 4. Comparación de precios, promos e historial de compras en la app nueva.
 5. Mudanza desde las apps de Claude.
+
+## Caja común (web/caja/)
+
+Gastos compartidos que se descuentan de un total: `https://jpventura12.github.io/super-app/caja/`.
+Cada caja es un documento de `listas` con `tipo: 'caja'` y sus movimientos van en `items`, así usa las reglas e
+invitaciones que ya existen. La app del súper filtra las cajas para no mostrarlas.

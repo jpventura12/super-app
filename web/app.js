@@ -105,7 +105,8 @@ $('joinNo').addEventListener('click', () => { history.replaceState(null, '', loc
 function startApp(prefer) {
   show('vApp');
   unsubListas = onSnapshot(query(collection(db, 'listas'), where('miembros', 'array-contains', user.uid)), snap => {
-    listas = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    // Las cajas de gastos (web/caja/) comparten la colección; acá no se muestran.
+    listas = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(l => l.tipo !== 'caja').sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     const want = prefer || listaId || store.get('lista'); prefer = null;
     renderSelector();
     const pick = listas.find(l => l.id === want) || listas[0];
