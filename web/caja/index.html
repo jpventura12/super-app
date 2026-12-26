@@ -23,7 +23,8 @@ input{font:inherit;width:100%;height:48px;padding:0 12px;border:1.5px solid var(
 button{font:600 16px Inter,system-ui,sans-serif;min-height:48px;padding:0 18px;border:1.5px solid var(--ink);border-radius:8px;background:var(--ink);color:var(--bg);cursor:pointer}
 button.alt{background:none;color:var(--ink)}
 :focus-visible{outline:3px solid light-dark(#0a8f4d,#6be3a0);outline-offset:2px}
-label{display:block;font-size:14px;font-weight:600}label input{margin-top:4px;font-weight:400}
+label{display:block;font-size:14px;font-weight:600}label input,label select,textarea{margin-top:4px;font-weight:400}
+label select,textarea{font:400 16px/1.5 Inter,system-ui,sans-serif;width:100%;height:48px;padding:0 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}textarea{height:150px;padding:10px 12px;resize:vertical}
 .err{color:var(--bad);font-size:14px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
@@ -69,7 +70,7 @@ form{display:grid;gap:14px}
 <div class="seg" role="group" aria-label="Qué anotás"><button type="button" id="tg" aria-pressed="true">Anotar gasto</button><button type="button" id="ti" aria-pressed="false">Agregar plata</button></div>
 <label>Monto en pesos<input id="monto" inputmode="decimal" placeholder="12.500"></label>
 <label><span id="ld">¿En qué se gastó?</span><input id="desc" maxlength="80" placeholder="Supermercado"></label>
-<label>Tu nombre<input id="quien" maxlength="30" list="nombres"></label><datalist id="nombres"></datalist>
+<label id="lq" hidden>Tu nombre<input id="quien" maxlength="30" list="nombres"></label><label id="lqs" hidden>¿Quién?<select id="quiens"></select></label><datalist id="nombres"></datalist>
 <p class="err" id="ferr" role="alert" hidden></p>
 <button id="ok">Guardar gasto</button>
 </form>
@@ -94,7 +95,7 @@ form{display:grid;gap:14px}
 <div id="lista"></div>
 </section>
 </main>
-<footer class="w" id="pie" hidden><span id="cuenta"></span><button type="button" class="alt" id="salir">Cerrar sesión</button></footer>
+<footer class="w" id="pie" hidden><span id="cuenta"></span><button type="button" class="alt" id="bnom" hidden>Nombres</button><button type="button" class="alt" id="salir">Cerrar sesión</button></footer>
 
 <style>
 dialog{width:min(420px,calc(100% - 32px));border:0;border-radius:14px;padding:22px;background:var(--bg);color:var(--ink)}
@@ -107,7 +108,7 @@ dialog::backdrop{background:#000a}dialog h2{margin-bottom:4px}
 <h2 id="dt">Editar movimiento</h2>
 <label>Monto en pesos<input id="emonto" inputmode="decimal"></label>
 <label>Detalle<input id="edesc" maxlength="80"></label>
-<label>Quién<input id="equien" maxlength="30" list="nombres"></label>
+<label id="elq">Quién<input id="equien" maxlength="30" list="nombres"></label><label id="elqs" hidden>¿Quién?<select id="equiens"></select></label>
 <label>Fecha<input id="edia" type="date"></label>
 <p class="err" id="eerr" role="alert" hidden></p>
 <button>Guardar cambios</button>
@@ -119,6 +120,11 @@ dialog::backdrop{background:#000a}dialog h2{margin-bottom:4px}
 <button type="button" id="iwa">Mandar por WhatsApp</button>
 <div class="acc"><button type="button" class="alt" id="icop">Copiar link</button><button type="button" class="alt" id="icer">Cerrar</button></div>
 </div></dialog>
+<dialog id="dn" aria-labelledby="dnt"><form id="nf" novalidate style="display:grid;gap:14px">
+<h2 id="dnt">Nombres de la caja</h2>
+<label>Uno por renglón. Al anotar solo se puede elegir entre estos. Si lo dejás vacío, cada uno escribe su nombre.<textarea id="nlista" maxlength="600"></textarea></label>
+<button>Guardar nombres</button><button type="button" class="alt" id="ncer">Cancelar</button>
+</form></dialog>
 <div id="toast" role="status" hidden><span></span><button type="button">Deshacer</button></div>
 
 <script type="module">
@@ -142,9 +148,14 @@ const dia=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,
 const nomDia=s=>{const h=new Date(),a=new Date();a.setDate(a.getDate()-1);
   if(s===dia(h))return'Hoy';if(s===dia(a))return'Ayer';
   const d=new Date(s+'T12:00');return isNaN(d)?'Sin fecha':d.toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',...(d.getFullYear()!==h.getFullYear()&&{year:'numeric'})})};
+// Nombres fijos de la caja (los define el dueño). null = todavía no se sabe; [] = cada uno escribe el suyo.
+let fijos=null;
+const plano=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/y/g,'i').replace(/\s+/g,' ').trim();
+const oficial=q=>(fijos||[]).find(n=>plano(n)===plano(q))||q;
 let col=null,movs=[],tipo='gasto',edit=null,reloj,listo=false;
 
 const pintar=()=>{
+  for(const m of movs)m.quien=oficial(m.quien);
   const suma=t=>movs.filter(m=>m.tipo===t).reduce((a,m)=>a+m.cent,0);
   const tot=suma('ingreso'),gas=suma('gasto'),q=tot-gas;
   $('rot').textContent=q<0?'Se pasaron por':'Queda';
@@ -174,11 +185,17 @@ const cuerpo=({id,...m})=>m;
 const setTipo=t=>{tipo=t;$('tg').setAttribute('aria-pressed',t==='gasto');$('ti').setAttribute('aria-pressed',t!=='gasto');
   $('ld').textContent=t==='gasto'?'¿En qué se gastó?':'¿De dónde sale?';$('desc').placeholder=t==='gasto'?'Supermercado':'Plata inicial';$('ok').textContent=t==='gasto'?'Guardar gasto':'Sumar a la caja'};
 $('tg').onclick=()=>setTipo('gasto');$('ti').onclick=()=>setTipo('ingreso');
-try{$('quien').value=localStorage.getItem('caja-quien')||''}catch{}
+const recordado=()=>{try{return localStorage.getItem('caja-quien')||''}catch{return''}};
+$('quien').value=recordado();
+const opciones=(l,v)=>(l.includes(v)?'':'<option value="">Elegí…</option>')+l.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+const usarFijos=l=>{const antes=$('quiens').value;fijos=l;const hay=l.length>0;
+  $('lq').hidden=hay;$('lqs').hidden=!hay;
+  const v=l.includes(antes)?antes:oficial(recordado());$('quiens').innerHTML=opciones(l,v);$('quiens').value=l.includes(v)?v:'';
+  if(listo||movs.length)pintar()};
 
 $('f').onsubmit=async e=>{e.preventDefault();
-  const crudo=$('monto').value,cent=leer(crudo),d=$('desc').value.trim(),quien=$('quien').value.trim(),t=tipo;
-  const mal=!cent?['monto','Poné un monto válido, por ejemplo 12.500 o 12.500,50.']:!d&&t==='gasto'?['desc','Contá en qué se gastó.']:!quien?['quien','Poné tu nombre así saben quién lo anotó.']:!col?['monto','Todavía no hay conexión con la caja. Esperá un momento y probá de nuevo.']:null;
+  const crudo=$('monto').value,cent=leer(crudo),d=$('desc').value.trim(),fijo=!!fijos?.length,quien=fijo?$('quiens').value:$('quien').value.trim(),t=tipo;
+  const mal=!cent?['monto','Poné un monto válido, por ejemplo 12.500 o 12.500,50.']:!d&&t==='gasto'?['desc','Contá en qué se gastó.']:!col||!fijos?['monto','Todavía no hay conexión con la caja. Esperá un momento y probá de nuevo.']:!quien?[fijo?'quiens':'quien',fijo?'Elegí quién hizo el gasto.':'Poné tu nombre así saben quién lo anotó.']:null;
   err('ferr',mal?mal[1]:'');if(mal){$(mal[0]).focus();return}
   try{localStorage.setItem('caja-quien',quien)}catch{}
   $('monto').value='';$('desc').value='';document.activeElement?.blur();
@@ -186,10 +203,10 @@ $('f').onsubmit=async e=>{e.preventDefault();
   catch(x){if(!$('monto').value&&!$('desc').value){setTipo(t);$('monto').value=crudo;$('desc').value=d}err('ferr',porque(x))}
 };
 $('lista').onclick=e=>{const b=e.target.closest('.m'),m=b&&movs.find(x=>x.id===b.dataset.id);if(!m)return;
-  edit=m;$('dt').textContent=m.tipo==='gasto'?'Editar gasto':'Editar plata agregada';$('emonto').value=num(m.cent);$('edesc').value=m.desc;$('equien').value=m.quien;$('edia').value=m.dia;err('eerr','');$('dlg').showModal()};
+  edit=m;$('dt').textContent=m.tipo==='gasto'?'Editar gasto':'Editar plata agregada';$('emonto').value=num(m.cent);$('edesc').value=m.desc;$('equien').value=m.quien;{const hay=!!fijos?.length,l=hay&&!fijos.includes(m.quien)?[...fijos,m.quien]:fijos||[];$('elq').hidden=hay;$('elqs').hidden=!hay;$('equiens').innerHTML=opciones(l,m.quien);$('equiens').value=m.quien}$('edia').value=m.dia;err('eerr','');$('dlg').showModal()};
 $('cerrar').onclick=()=>$('dlg').close();
 $('ef').onsubmit=async e=>{e.preventDefault();
-  const cent=leer($('emonto').value),desc=$('edesc').value.trim(),quien=$('equien').value.trim(),d=$('edia').value;
+  const cent=leer($('emonto').value),desc=$('edesc').value.trim(),quien=fijos?.length?$('equiens').value:$('equien').value.trim(),d=$('edia').value;
   if(!cent||!desc||!quien||!d)return err('eerr',!cent?'Poné un monto válido, por ejemplo 12.500.':'Completá detalle, nombre y fecha.');
   $('dlg').close();toast('Cambios guardados');col.doc(edit.id).update({cent,desc,quien,dia:d}).catch(x=>toast(porque(x)))};
 $('borrar').onclick=async()=>{const m=edit;
@@ -198,7 +215,7 @@ $('busca').oninput=pintar;
 
 const app=initializeApp(firebaseConfig),auth=getAuth(app);
 const db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
-let user=null,cajas=[],caja=null,offCajas,offMovs,lento;
+let user=null,cajas=[],caja=null,offCajas,offMovs,offNom,lento;
 let codigo=new URLSearchParams(location.search).get('c');
 const guarda={get:()=>{try{return localStorage.getItem('caja-id')}catch{return null}},set:v=>{try{localStorage.setItem('caja-id',v)}catch{}}};
 const miNombre=()=>(user.displayName||user.email||'Alguien').split(/[ @]/)[0];
@@ -219,15 +236,19 @@ $('salir').onclick=()=>signOut(auth);
 const abrir=c=>{
   const nueva=caja?.id!==c.id;caja=c;guarda.set(c.id);
   $('panel').hidden=true;$('saldo').hidden=$('app').hidden=false;
-  $('nom').textContent=c.nombre;document.title=c.nombre;$('inv').hidden=c.owner!==user.uid;
+  $('nom').textContent=c.nombre;document.title=c.nombre;$('inv').hidden=$('bnom').hidden=c.owner!==user.uid;
   $('cual').hidden=cajas.length<2;$('nom').hidden=cajas.length>1;
   $('cual').innerHTML=cajas.map(x=>`<option value="${esc(x.id)}">${esc(x.nombre)}</option>`).join('');$('cual').value=c.id;
   if(!nueva)return;
-  offMovs?.();movs=[];listo=false;$('queda').textContent='…';$('lista').textContent='';$('pp').hidden=$('vacio').hidden=true;
+  offMovs?.();offNom?.();movs=[];listo=false;fijos=null;$('lq').hidden=$('lqs').hidden=true;$('queda').textContent='…';$('lista').textContent='';$('pp').hidden=$('vacio').hidden=true;
   aviso('Cargando los movimientos…');clearTimeout(lento);
   lento=setTimeout(()=>aviso('Sin conexión por ahora. Lo que anotes se guarda y se manda cuando vuelva.'),10000);
   col=null;const items=collection(db,'listas',c.id,'items');
   col={doc:id=>{const r=id?doc(items,id):doc(items);return{set:d=>setDoc(r,d),update:d=>updateDoc(r,d),delete:()=>deleteDoc(r)}}};
+  // Va en `compras` (los miembros ya tienen permiso ahí) para no mezclarlo con los movimientos.
+  offNom=onSnapshot(doc(db,'listas',c.id,'compras','nombres'),s=>{
+    if(!s.exists()&&s.metadata.fromCache)return;
+    const l=s.exists()?s.data().lista:[];usarFijos(Array.isArray(l)?l.map(String):[])},e=>{console.error(e);usarFijos([])});
   offMovs=onSnapshot(items,{includeMetadataChanges:true},s=>{
     movs=s.docs.map(x=>{const d=x.data()||{};return{id:x.id,tipo:d.tipo==='ingreso'?'ingreso':'gasto',cent:Number.isFinite(d.cent)?Math.round(d.cent):0,desc:String(d.desc??''),quien:String(d.quien??''),dia:String(d.dia??''),at:Number(d.at)||0}});
     if(!s.metadata.fromCache){listo=true;clearTimeout(lento);aviso('')}
@@ -245,7 +266,7 @@ const misCajas=()=>{panel('Un momento…');
     cajas=s.docs.filter(d=>d.data().tipo==='caja'&&!d.metadata.hasPendingWrites).map(d=>({id:d.id,...d.data()}));
     if(cajas.length)return abrir(cajas.find(c=>c.id===(caja?.id||guarda.get()))||cajas[0]);
     if(s.metadata.fromCache||s.metadata.hasPendingWrites)return;
-    offMovs?.();caja=null;panel('Armá la caja','Ponele un nombre. Después cargás la plata y mandás el link para que se sumen.','Crear caja',crear,true);
+    offMovs?.();offNom?.();caja=null;$('bnom').hidden=true;panel('Armá la caja','Ponele un nombre. Después cargás la plata y mandás el link para que se sumen.','Crear caja',crear,true);
   },e=>{console.error(e);panel('No se pudo entrar','Fijate la conexión y volvé a abrir la página.')})};
 
 const sumarse=async()=>{panel('Buscando la invitación…');
@@ -265,9 +286,15 @@ $('inv').onclick=async()=>{$('inv').disabled=true;
   catch(e){console.error(e);toast('No se pudo crear la invitación. Probá de nuevo.')}finally{$('inv').disabled=false}};
 $('iwa').onclick=()=>window.open('https://wa.me/?text='+encodeURIComponent('Sumate a “'+caja.nombre+'” para anotar los gastos: '+$('ilink').value),'_blank','noopener');
 $('icop').onclick=async()=>{try{await navigator.clipboard.writeText($('ilink').value);$('icop').textContent='Copiado'}catch{$('ilink').select()}setTimeout(()=>$('icop').textContent='Copiar link',2000)};
+$('bnom').onclick=()=>{$('nlista').value=(fijos||[]).join('\n');$('dn').showModal()};
+$('ncer').onclick=()=>$('dn').close();
+$('nf').onsubmit=e=>{e.preventDefault();
+  const lista=[...new Map($('nlista').value.split('\n').map(n=>n.replace(/\s+/g,' ').trim().slice(0,30)).filter(Boolean).map(n=>[plano(n),n])).values()];
+  $('dn').close();toast('Nombres guardados');
+  setDoc(doc(db,'listas',caja.id,'compras','nombres'),{lista}).catch(x=>toast(porque(x)))};
 $('icer').onclick=()=>$('di').close();
 
-onAuthStateChanged(auth,u=>{user=u;offCajas?.();offMovs?.();offCajas=offMovs=null;caja=null;col=null;movs=[];cajas=[];
+onAuthStateChanged(auth,u=>{user=u;offCajas?.();offMovs?.();offNom?.();offCajas=offMovs=offNom=null;$('bnom').hidden=true;caja=null;col=null;movs=[];cajas=[];
   $('nom').hidden=false;$('nom').textContent='Caja común';$('pie').hidden=!u;
   if(!u)return panel(codigo?'Te invitaron a una caja':'La plata de todos, a la vista',codigo?'Entrá con tu cuenta de Google para ver y anotar los gastos.':'Anoten los gastos entre todos y vean cuánto queda. Entrá con tu cuenta de Google.','Entrar con Google',entrar);
   $('cuenta').textContent='Entraste como '+(u.email||u.displayName||'');if(!$('quien').value)$('quien').value=miNombre();
